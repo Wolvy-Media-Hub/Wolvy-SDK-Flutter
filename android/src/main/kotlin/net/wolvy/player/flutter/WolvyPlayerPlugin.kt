@@ -50,6 +50,12 @@ class WolvyPlayerPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "create" -> {
+                // The first player of a new Dart isolate (after a hot restart): the players of the
+                // isolate before have no controller left.
+                if (call.argument<Boolean>("reset") == true) {
+                    players.values.forEach { it.release() }
+                    players.clear()
+                }
                 val id = nextId++
                 players[id] = WolvyFlutterPlayer(appContext ?: return result.error("failed", "Not attached.", null), messenger!!, id)
                 result.success(id)

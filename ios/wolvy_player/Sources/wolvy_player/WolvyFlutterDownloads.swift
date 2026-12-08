@@ -12,9 +12,21 @@ final class WolvyFlutterDownloads: WolvyDownloadListener {
     /// X-Wolvy-SDK, e.g. `wolvy-flutter/1.0.0+ios.1.0.0`.
     static var sdk: String { "wolvy-flutter/\(WolvyPlayerPlugin.version)+ios.\(WolvyPlayer.sdkVersion)" }
 
+    /// The objects whose Dart side has a download token provider, oldest first. The newest one's
+    /// provider is the core's `tokenProvider`.
+    private static var owners: [WeakOwner] = []
+
+    private final class WeakOwner {
+        weak var value: WolvyFlutterDownloads?
+        init(_ value: WolvyFlutterDownloads) { self.value = value }
+    }
+
     private let channel: FlutterMethodChannel
     private var opened = false
     private var detached = false
+    private var nextRequest = 1
+    /// Token requests waiting for Dart: each fails when the engine goes away.
+    private var pending: [Int: CheckedContinuation<String?, Error>] = [:]
 
     init(messenger: FlutterBinaryMessenger) {
         channel = FlutterMethodChannel(name: Self.channelName, binaryMessenger: messenger)
@@ -35,11 +47,18 @@ final class WolvyFlutterDownloads: WolvyDownloadListener {
         return d
     }
 
+    /// The engine is going away: stop listening, take this object's token provider out of the core
+    /// (another engine's stays), and fail any token request still waiting.
     func release() {
         guard !detached else { return }
         detached = true
         channel.setMethodCallHandler(nil)
         if opened { WolvyDownloads.shared.removeListener(self) }
+        uninstallProvider()
+        for continuation in pending.values {
+            continuation.resume(throwing: TokenError(errorDescription: "The Flutter engine is gone."))
+        }
+        pending.removeAll()
     }
 
     // MARK: - Commands
@@ -52,11 +71,13 @@ final class WolvyFlutterDownloads: WolvyDownloadListener {
             switch call.method {
             case "listen": _ = downloads(); value = nil
             case "download":
+                // The video's own provider stays in Dart: the core gets none with the video.
                 let video = try WolvyVideo(
                     videoId: id,
                     accountId: Int64(truncating: args["accountId"] as? NSNumber ?? 0),
-                    viewerToken: args["viewerToken"] as? String ?? "",
-                    tokenProvider: (args["hasTokenProvider"] as? Bool ?? false) ? tokenProvider() : nil)
+                    viewerToken: args["viewerToken"] as? String ?? "")
+                // hasTokenProvider: Dart has a provider (the global one or a video's).
+                if args["hasTokenProvider"] as? Bool ?? false { installProvider() } else { uninstallProvider() }
                 try downloads().download(video, maxHeight: (args["maxHeight"] as? NSNumber)?.intValue ?? WolvyDownloads.defaultMaxHeight)
                 value = nil
             case "pause": downloads().pause(id); value = nil
@@ -67,7 +88,7 @@ final class WolvyFlutterDownloads: WolvyDownloadListener {
             case "get": value = downloads().get(id).map(Self.map) ?? NSNull()
             case "sync": downloads().sync(); value = nil
             case "setTokenProvider":
-                downloads().tokenProvider = (args["enabled"] as? Bool ?? false) ? tokenProvider() : nil
+                if args["enabled"] as? Bool ?? false { installProvider() } else { uninstallProvider() }
                 value = nil
             default:
                 result(FlutterMethodNotImplemented)
@@ -81,7 +102,24 @@ final class WolvyFlutterDownloads: WolvyDownloadListener {
         }
     }
 
-    // MARK: - Tokens for renewals: asks Dart
+    // MARK: - Tokens: one provider for the core, which asks Dart with the video id
+
+    /// Dart has a provider: the core's `tokenProvider` becomes this object's. Dart picks the video's
+    /// own provider or `WolvyDownloads.tokenProvider`; the providers stay there.
+    private func installProvider() {
+        Self.owners.removeAll { $0.value == nil || $0.value === self }
+        Self.owners.append(WeakOwner(self))
+        downloads().tokenProvider = tokenProvider()
+    }
+
+    /// Dart has none, or is gone: when the core's `tokenProvider` is this object's, it becomes the
+    /// one of the engine before that still has one, or none. Another engine's provider is left alone.
+    private func uninstallProvider() {
+        Self.owners.removeAll { $0.value == nil }
+        let current = Self.owners.last?.value === self
+        Self.owners.removeAll { $0.value === self }
+        if current { WolvyDownloads.shared.tokenProvider = Self.owners.last?.value?.tokenProvider() }
+    }
 
     private struct TokenError: LocalizedError {
         let errorDescription: String?
@@ -97,24 +135,27 @@ final class WolvyFlutterDownloads: WolvyDownloadListener {
                         continuation.resume(throwing: TokenError(errorDescription: "The Flutter engine is gone."))
                         return
                     }
-                    var answered = false
-                    let timeout = DispatchWorkItem {
-                        guard !answered else { return }
-                        answered = true
-                        continuation.resume(throwing: TokenError(errorDescription: "The app's token provider did not answer in 30 s."))
+                    let id = self.nextRequest
+                    self.nextRequest += 1
+                    self.pending[id] = continuation
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
+                        MainActor.assumeIsolated {
+                            self?.pending.removeValue(forKey: id)?
+                                .resume(throwing: TokenError(errorDescription: "The app's token provider did not answer in 30 s."))
+                        }
                     }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: timeout)
-                    let args: [String: Any] = ["videoId": video.videoId, "accountId": NSNumber(value: video.accountId), "viewerToken": video.viewerToken]
-                    self.channel.invokeMethod("fetchViewerToken", arguments: args) { reply in
-                        guard !answered else { return }
-                        answered = true
-                        timeout.cancel()
-                        if let error = reply as? FlutterError {
-                            continuation.resume(throwing: TokenError(errorDescription: "The app's token provider failed: \(error.message ?? error.code)"))
-                        } else if let marker = reply as? NSObject, marker === FlutterMethodNotImplemented {
-                            continuation.resume(throwing: TokenError(errorDescription: "No token provider."))
-                        } else {
-                            continuation.resume(returning: reply as? String)
+                    // The token kept with the download stays here: Dart gets a placeholder.
+                    let args: [String: Any] = ["videoId": video.videoId, "accountId": NSNumber(value: video.accountId)]
+                    self.channel.invokeMethod("fetchViewerToken", arguments: args) { [weak self] reply in
+                        MainActor.assumeIsolated {
+                            guard let continuation = self?.pending.removeValue(forKey: id) else { return }
+                            if let error = reply as? FlutterError {
+                                continuation.resume(throwing: TokenError(errorDescription: "The app's token provider failed: \(error.message ?? error.code)"))
+                            } else if let marker = reply as? NSObject, marker === FlutterMethodNotImplemented {
+                                continuation.resume(throwing: TokenError(errorDescription: "No token provider."))
+                            } else {
+                                continuation.resume(returning: reply as? String)
+                            }
                         }
                     }
                 }

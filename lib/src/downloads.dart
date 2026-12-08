@@ -175,8 +175,16 @@ class WolvyDownloads {
     // The native side opens the downloads (and starts sending events) on its first call.
     onListen: () => _invoke('listen').catchError((Object _) => null),
   );
-  final Map<String, WolvyVideo> _videos = {};
+  /// The downloads' own token providers, by video id, with the account id: never a token. They
+  /// stay here: the native side asks Dart with the video id while there is any provider.
+  final Map<String, ({int accountId, WolvyTokenProvider tokenProvider})> _providers = {};
   WolvyTokenProvider? _tokenProvider;
+
+  /// Whether there is any provider (the global one or a video's): then the native side asks Dart.
+  bool get _hasProvider => _tokenProvider != null || _providers.isNotEmpty;
+
+  /// Tells the native side whether it may ask Dart for tokens.
+  void _tellNative() => _invoke('setTokenProvider', {'enabled': _hasProvider}).catchError((Object _) => null);
 
   /// Download events. A broadcast stream: listen as many times as you like.
   Stream<WolvyDownloadEvent> get events => _events.stream;
@@ -188,7 +196,7 @@ class WolvyDownloads {
   WolvyTokenProvider? get tokenProvider => _tokenProvider;
   set tokenProvider(WolvyTokenProvider? provider) {
     _tokenProvider = provider;
-    _invoke('setTokenProvider', {'enabled': provider != null}).catchError((Object _) => null);
+    _tellNative();
   }
 
   /// Downloads [video] (or continues it, or renews its licence when it is due): the tallest
@@ -196,12 +204,18 @@ class WolvyDownloads {
   /// software DRM), its audio and captions. The licence comes first, so a refusal costs no
   /// bandwidth. The viewer token must allow downloads (`allow_download`).
   Future<void> download(WolvyVideo video, {int maxHeight = defaultMaxHeight}) async {
-    _videos[video.videoId] = video;
+    final provider = video.tokenProvider;
+    if (provider != null) {
+      _providers[video.videoId] = (accountId: video.accountId, tokenProvider: provider);
+    } else {
+      _providers.remove(video.videoId);
+    }
     await _invoke('download', {
       'videoId': video.videoId,
       'accountId': video.accountId,
       'viewerToken': video.viewerToken,
-      'hasTokenProvider': video.tokenProvider != null,
+      // Any provider here (the video's stays in Dart): the native side asks Dart.
+      'hasTokenProvider': _hasProvider,
       'maxHeight': maxHeight,
     });
   }
@@ -211,8 +225,17 @@ class WolvyDownloads {
 
   /// Deletes the files and the licence, and tells Wolvy (now or when next online), which frees
   /// the viewer's device.
-  Future<void> remove(String videoId) => _invoke('remove', {'videoId': videoId});
-  Future<void> removeAll() => _invoke('removeAll');
+  Future<void> remove(String videoId) {
+    if (_providers.remove(videoId) != null && !_hasProvider) _tellNative();
+    return _invoke('remove', {'videoId': videoId});
+  }
+
+  Future<void> removeAll() {
+    final had = _providers.isNotEmpty;
+    _providers.clear();
+    if (had && !_hasProvider) _tellNative();
+    return _invoke('removeAll');
+  }
 
   /// Every download, newest first.
   Future<List<WolvyDownload>> list() async =>
@@ -236,16 +259,17 @@ class WolvyDownloads {
         return null;
       case 'fetchViewerToken':
         final videoId = (args['videoId'] as String?) ?? '';
-        final known = _videos[videoId];
+        final known = _providers[videoId];
         final provider = known?.tokenProvider ?? _tokenProvider;
         if (provider == null) return null;
+        final accountId = (args['accountId'] as num?)?.toInt() ?? 0;
         // A failure here reaches the native side as an error: the renewal waits for the next sync.
-        return provider(known ??
-            WolvyVideo(
-              videoId: videoId,
-              accountId: (args['accountId'] as num?)?.toInt() ?? 0,
-              viewerToken: (args['viewerToken'] as String?) ?? '-',
-            ));
+        // The token kept with the download stays on the native side: the video carries a placeholder.
+        return provider(WolvyVideo(
+          videoId: videoId,
+          accountId: accountId > 0 ? accountId : (known?.accountId ?? 0),
+          viewerToken: '-',
+        ));
     }
     throw MissingPluginException(call.method);
   }

@@ -193,7 +193,8 @@ class WolvyVideoInfo {
   final List<WolvyMoment> moments;
   final String? viewerId;
 
-  /// 0xAARRGGBB, or null.
+  /// The account's player colour as 0xAARRGGBB, a positive number (`0xFF1E88E5` for #1E88E5,
+  /// ready for `Color(playerColor!)`) on Android and iOS alike, or null.
   final int? playerColor;
   final String? poster;
 
@@ -205,7 +206,8 @@ class WolvyVideoInfo {
             .map((e) => WolvyMoment(_d((e as Map)['timestamp']), (e['label'] as String?) ?? ''))
             .toList(),
         viewerId: m['viewerId'] as String?,
-        playerColor: (m['playerColor'] as num?)?.toInt(),
+        // Positive whatever sign the native side gave it.
+        playerColor: (m['playerColor'] as num?)?.toInt().toUnsigned(32),
         poster: m['poster'] as String?,
       );
 }

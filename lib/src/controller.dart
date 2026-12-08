@@ -25,6 +25,10 @@ class WolvyPlayerController {
 
   static const MethodChannel _plugin = MethodChannel('net.wolvy.player');
 
+  /// False until this Dart isolate creates its first native player. A hot restart starts a new
+  /// isolate: its first player tells the plugin to release the players of the isolate before.
+  static bool _created = false;
+
   final StreamController<WolvyEvent> _events = StreamController<WolvyEvent>.broadcast();
   Future<int>? _playerId;
   MethodChannel? _channel;
@@ -89,6 +93,7 @@ class WolvyPlayerController {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _video = null;
     _channel?.setMethodCallHandler(null);
     _channel = null;
     final id = _playerId;
@@ -106,11 +111,17 @@ class WolvyPlayerController {
   Future<int> get playerId => _playerId ??= _create();
 
   Future<int> _create() async {
-    final id = await _plugin.invokeMethod<int>('create');
+    final reset = !_created;
+    _created = true;
+    final id = await _plugin.invokeMethod<int>('create', {'reset': reset});
     if (id == null) throw const WolvyError(WolvyErrorCode.failed, 'The native player could not be created.');
-    final channel = MethodChannel('net.wolvy.player/player_$id');
-    channel.setMethodCallHandler(_fromNative);
-    _channel = channel;
+    // dispose() while the player was being created: it releases the player, and nothing may keep
+    // this controller (or its video's token) reachable from the channel.
+    if (!_disposed) {
+      final channel = MethodChannel('net.wolvy.player/player_$id');
+      channel.setMethodCallHandler(_fromNative);
+      _channel = channel;
+    }
     return id;
   }
 
@@ -122,6 +133,13 @@ class WolvyPlayerController {
         return null;
       case 'fetchViewerToken':
         final video = _video;
+        final args = call.arguments is Map ? call.arguments as Map : const {};
+        final videoId = args['videoId'];
+        // load() replaced the video while the native side still asks for the one before it:
+        // never answer with this video's token.
+        if (video != null && videoId is String && videoId != video.videoId) {
+          throw PlatformException(code: 'video_changed', message: 'The video changed.');
+        }
         final provider = video?.tokenProvider;
         if (video == null || provider == null) return null;
         // A failure here reaches the native side as an error: the player reports

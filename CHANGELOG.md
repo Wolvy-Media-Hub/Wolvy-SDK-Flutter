@@ -4,6 +4,14 @@
 - **Offline downloads**, from the Wolvy Android SDK 1.0.0 and iOS SDK 1.0.0. `WolvyDownloads.instance`: `download(video, maxHeight: 720)`, `pause`, `resume`, `remove`, `removeAll`, `list`, `get`, `sync`, a `tokenProvider` for renewals, and `events` (`WolvyDownloadProgressEvent`, `WolvyDownloadStateEvent`, `WolvyDownloadFailedEvent`, `WolvyDownloadRemovedEvent`). A download is encrypted, plays only on that phone, and ends with its licence unless the SDK renews it online. The account turns offline on, the viewer token allows it (`allow_download`), and only proven apps download.
 - `WolvyPlayerController.load(video, preferDownload: true)` plays the downloaded copy when there is one, online or not; `preferDownload: false` streams.
 - Android apps that download declare `net.wolvy.player.WolvyDownloadService` and its permissions (README). On iOS the plugin passes the background session's events to the SDK: nothing to add.
+- A player's token request for a video that `load()` has since replaced gets an error, never the new video's token.
+- Download renewals no longer send the token kept with a download to Dart: the token provider gets the video id, the account id and `viewerToken: '-'`. `WolvyDownloads` keeps no viewer tokens in memory, and `remove()` and `removeAll()` forget the video's own token provider.
+- Download token providers stay in Dart: the native side asks Dart with the video id, and Dart picks the video's own provider or `WolvyDownloads.tokenProvider`. When a Flutter engine detaches, only its own provider is dropped on the native side (another engine's stays), and token requests still waiting fail at once.
+- iOS: the plugin now hears when its Flutter engine goes away, so its players are released and its download token provider is dropped.
+- `dispose()` while the native player is still being created no longer leaves the controller (and its video's token) reachable.
+- After a hot restart, the first new player releases the players of the Dart code before it.
+- `WolvyVideoInfo.playerColor` is a positive 0xAARRGGBB on Android too (it was negative there), as on iOS: ready for `Color(playerColor!)`.
+- Android: `download_service_missing` is given only when `WolvyDownloadService` is not declared; other errors arrive as `failed` with their message.
 - iOS core copy: Wolvy-SDK-iOS 1.0.0 (`ios/wolvy_player/CORE_VERSION`).
 
 ## 0.3.0

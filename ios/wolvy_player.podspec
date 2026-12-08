@@ -15,6 +15,7 @@ the package's Dart API.
   s.author           = { 'Wolvy' => 'contact@wolvy.net' }
   s.source           = { :path => '.' }
   s.source_files     = 'wolvy_player/Sources/wolvy_player/**/*.swift'
+  s.resource_bundles = { 'wolvy_player_privacy' => ['wolvy_player/Sources/wolvy_player/WolvyCore/PrivacyInfo.xcprivacy'] }
   s.dependency 'Flutter'
   s.platform = :ios, '15.0'
   s.frameworks = 'AVFoundation', 'UIKit'

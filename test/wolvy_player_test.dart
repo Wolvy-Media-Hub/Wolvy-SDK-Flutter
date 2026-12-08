@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -47,9 +48,10 @@ void main() {
         return answer(call);
       });
     });
-    tearDown(() {
+    tearDown(() async {
       messenger.setMockMethodCallHandler(downloadsChannel, null);
       downloads.tokenProvider = null;
+      await downloads.removeAll().catchError((Object _) {}); // forgets the videos' own providers
     });
 
     Future<Object?> fromNative(String method, Object? args) async {
@@ -144,22 +146,71 @@ void main() {
 
     test('renewal tokens: the video\'s own provider first, then tokenProvider', () async {
       final seen = <String>[];
-      expect(await fromNative('fetchViewerToken', {'videoId': 'nobody', 'accountId': 42, 'viewerToken': 'old'}), isNull);
+      expect(await fromNative('fetchViewerToken', {'videoId': 'nobody', 'accountId': 42}), isNull);
       downloads.tokenProvider = (v) async {
         seen.add('global ${v.videoId} ${v.accountId} ${v.viewerToken}');
         return 'from-global';
       };
       expect(calls.last.method, 'setTokenProvider');
       expect(calls.last.arguments, {'enabled': true});
-      expect(await fromNative('fetchViewerToken', {'videoId': 'stored', 'accountId': 42, 'viewerToken': 'old'}), 'from-global');
+      expect(await fromNative('fetchViewerToken', {'videoId': 'stored', 'accountId': 42}), 'from-global');
       await downloads.download(WolvyVideo(videoId: 'own', accountId: 42, viewerToken: 't', tokenProvider: (v) async {
-        seen.add('own ${v.videoId}');
+        seen.add('own ${v.videoId} ${v.accountId} ${v.viewerToken}');
         return 'from-own';
       }));
-      expect(await fromNative('fetchViewerToken', {'videoId': 'own', 'accountId': 42, 'viewerToken': 't'}), 'from-own');
-      expect(seen, ['global stored 42 old', 'own own']);
+      expect(await fromNative('fetchViewerToken', {'videoId': 'own', 'accountId': 42}), 'from-own');
+      // The providers get a placeholder, never a token: the kept one stays on the native side.
+      expect(seen, ['global stored 42 -', 'own own 42 -']);
+      // The native side keeps asking while a video has its own provider.
       downloads.tokenProvider = null;
-      expect(calls.last.arguments, {'enabled': false});
+      expect(calls.last.arguments, {'enabled': true});
+      expect(await fromNative('fetchViewerToken', {'videoId': 'stored', 'accountId': 42}), isNull);
+      await downloads.remove('own');
+      expect(calls.map((c) => c.method).skip(calls.length - 2), ['setTokenProvider', 'remove']);
+      expect(calls[calls.length - 2].arguments, {'enabled': false});
+    });
+
+    test('a video\'s own provider stays in Dart; the native side asks while there is any', () async {
+      Map<dynamic, dynamic> args(String method) => calls.lastWhere((c) => c.method == method).arguments as Map;
+      await downloads.download(WolvyVideo(videoId: 'a', accountId: 42, viewerToken: 't', tokenProvider: (_) async => 'from-a'));
+      expect(args('download')['hasTokenProvider'], true);
+      // Another video without its own: the native side still asks, and Dart answers for 'a' only.
+      await downloads.download(WolvyVideo(videoId: 'b', accountId: 42, viewerToken: 't'));
+      expect(args('download')['hasTokenProvider'], true);
+      expect(await fromNative('fetchViewerToken', {'videoId': 'a', 'accountId': 42}), 'from-a');
+      expect(await fromNative('fetchViewerToken', {'videoId': 'b', 'accountId': 42}), isNull);
+      // 'a' again without its own provider: none is left.
+      await downloads.download(WolvyVideo(videoId: 'a', accountId: 42, viewerToken: 't'));
+      expect(args('download')['hasTokenProvider'], false);
+      expect(calls.where((c) => c.method == 'setTokenProvider'), isEmpty);
+      await downloads.remove('a');
+      expect(calls.where((c) => c.method == 'setTokenProvider'), isEmpty); // nothing changed
+    });
+
+    test('remove and removeAll forget the videos\' own providers', () async {
+      final seen = <String>[];
+      downloads.tokenProvider = (v) async {
+        seen.add('global ${v.videoId}');
+        return 'from-global';
+      };
+      for (final id in ['a', 'b', 'c']) {
+        await downloads.download(WolvyVideo(videoId: id, accountId: 42, viewerToken: 'secret', tokenProvider: (v) async {
+          seen.add('own ${v.videoId}');
+          return 'from-$id';
+        }));
+      }
+      expect(await fromNative('fetchViewerToken', {'videoId': 'a', 'accountId': 42}), 'from-a');
+      await downloads.remove('a');
+      expect(calls.last.method, 'remove');
+      expect(await fromNative('fetchViewerToken', {'videoId': 'a', 'accountId': 42}), 'from-global');
+      // A download again without its own provider drops the earlier one.
+      await downloads.download(WolvyVideo(videoId: 'b', accountId: 42, viewerToken: 'secret'));
+      expect(await fromNative('fetchViewerToken', {'videoId': 'b', 'accountId': 42}), 'from-global');
+      expect(await fromNative('fetchViewerToken', {'videoId': 'c', 'accountId': 42}), 'from-c');
+      await downloads.removeAll();
+      expect(calls.last.method, 'removeAll');
+      expect(await fromNative('fetchViewerToken', {'videoId': 'c', 'accountId': 42}), 'from-global');
+      expect(seen, ['own a', 'global a', 'global b', 'own c', 'global c']);
     });
   });
 
@@ -285,6 +336,23 @@ void main() {
       expect(seen, ['vid']);
     });
 
+    test('a token request for the video before load() switched gets an error, not the new token', () async {
+      final c = WolvyPlayerController();
+      final seen = <String>[];
+      WolvyVideo video(String id) => WolvyVideo(videoId: id, accountId: 42, viewerToken: 'old', tokenProvider: (v) async {
+            seen.add(v.videoId);
+            return 'token-of-${v.videoId}';
+          });
+      await c.load(video('first'));
+      await c.load(video('second'));
+      await expectLater(
+        fromNative('fetchViewerToken', {'videoId': 'first'}),
+        throwsA(isA<PlatformException>().having((e) => e.message, 'message', 'The video changed.')),
+      );
+      expect(await fromNative('fetchViewerToken', {'videoId': 'second'}), 'token-of-second');
+      expect(seen, ['second']);
+    });
+
     test('a failing token provider reaches the native side as an error', () async {
       final c = WolvyPlayerController();
       await c.load(WolvyVideo(videoId: 'vid', accountId: 42, viewerToken: 'old', tokenProvider: (_) async => throw StateError('server down')));
@@ -304,6 +372,42 @@ void main() {
       final c = WolvyPlayerController();
       await c.dispose();
       expect(pluginCalls, isEmpty);
+    });
+
+    test('dispose while the native player is being created leaves nothing behind', () async {
+      const channel8 = MethodChannel('net.wolvy.player/player_8');
+      final created = Completer<int>();
+      messenger.setMockMethodCallHandler(plugin, (call) async {
+        pluginCalls.add(call);
+        return call.method == 'create' ? created.future : null;
+      });
+      final c = WolvyPlayerController();
+      final loading = c.load(WolvyVideo(videoId: 'vid', accountId: 42, viewerToken: 'old', tokenProvider: (_) async => 'fresh'));
+      final disposing = c.dispose();
+      created.complete(8);
+      await expectLater(loading, throwsA(isA<WolvyError>().having((e) => e.code, 'code', WolvyErrorCode.destroyed)));
+      await disposing;
+      expect(pluginCalls.map((e) => e.method), ['create', 'dispose']);
+      expect(pluginCalls.last.arguments, {'playerId': 8});
+      // No handler is left on the player's channel: a token request gets no reply (a handler
+      // would answer with an envelope, even for null).
+      final reply = await messenger.handlePlatformMessage(
+          channel8.name, codec.encodeMethodCall(const MethodCall('fetchViewerToken', {'videoId': 'vid'})), null);
+      expect(reply, isNull);
+    });
+
+    test('only the isolate\'s first player asks the plugin to release older ones (hot restart)', () async {
+      await WolvyPlayerController().playerId;
+      await WolvyPlayerController().playerId;
+      final resets = pluginCalls.map((c) => (c.arguments as Map)['reset']).toList();
+      expect(resets, everyElement(isA<bool>()));
+      expect(resets.last, isFalse);
+    });
+
+    test('the player colour is a positive 0xAARRGGBB on Android and iOS', () {
+      expect(WolvyVideoInfo.fromMap({'playerColor': 0xFF1E88E5 - (1 << 32)}).playerColor, 0xFF1E88E5);
+      expect(WolvyVideoInfo.fromMap({'playerColor': 0xFF1E88E5}).playerColor, 0xFF1E88E5);
+      expect(WolvyVideoInfo.fromMap({}).playerColor, isNull);
     });
   });
 

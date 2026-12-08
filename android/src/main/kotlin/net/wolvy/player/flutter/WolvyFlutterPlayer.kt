@@ -126,7 +126,8 @@ internal class WolvyFlutterPlayer(
                         "chapters" to i.chapters.map { mapOf("start" to it.start, "end" to it.end, "title" to it.title) },
                         "moments" to i.moments.map { mapOf("timestamp" to it.timestamp, "label" to it.label) },
                         "viewerId" to i.viewerId,
-                        "playerColor" to i.playerColor,
+                        // 0xAARRGGBB as a positive number, as on iOS (the core gives a signed Int).
+                        "playerColor" to i.playerColor?.let { it.toLong() and 0xFFFFFFFFL },
                         "poster" to i.poster,
                     )
                 }

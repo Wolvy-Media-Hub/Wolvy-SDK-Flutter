@@ -29,6 +29,9 @@ public final class WolvyPlayerPlugin: NSObject, FlutterPlugin {
         registrar.addMethodCallDelegate(instance, channel: channel)
         registrar.register(WolvyViewFactory { [weak instance] id in instance?.players[id]?.player }, withId: viewType)
         registrar.addApplicationDelegate(instance)
+        // Published, so the engine calls detachFromEngine(for:) when it goes away: the players are
+        // released and the downloads' token provider leaves the core.
+        registrar.publish(instance)
         MainActor.assumeIsolated {
             instance.downloads = WolvyFlutterDownloads(messenger: registrar.messenger())
         }
@@ -49,6 +52,12 @@ public final class WolvyPlayerPlugin: NSObject, FlutterPlugin {
         MainActor.assumeIsolated {
             switch call.method {
             case "create":
+                // The first player of a new Dart isolate (after a hot restart): the players of the
+                // isolate before have no controller left.
+                if (call.arguments as? [String: Any])?["reset"] as? Bool == true {
+                    players.values.forEach { $0.release() }
+                    players.removeAll()
+                }
                 let id = nextId
                 nextId += 1
                 players[id] = WolvyFlutterPlayer(messenger: messenger, playerId: id)

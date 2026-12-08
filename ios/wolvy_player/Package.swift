@@ -19,6 +19,9 @@ let package = Package(
             name: "wolvy_player",
             dependencies: [
                 .product(name: "FlutterFramework", package: "FlutterFramework")
+            ],
+            resources: [
+                .copy("WolvyCore/PrivacyInfo.xcprivacy")
             ]
         )
     ]
