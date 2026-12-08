@@ -1,3 +1,11 @@
+## 1.0.0
+
+- **The first stable release.** From here the public API follows semantic versioning: nothing breaks before 2.0.0.
+- **Offline downloads**, from the Wolvy Android SDK 1.0.0 and iOS SDK 1.0.0. `WolvyDownloads.instance`: `download(video, maxHeight: 720)`, `pause`, `resume`, `remove`, `removeAll`, `list`, `get`, `sync`, a `tokenProvider` for renewals, and `events` (`WolvyDownloadProgressEvent`, `WolvyDownloadStateEvent`, `WolvyDownloadFailedEvent`, `WolvyDownloadRemovedEvent`). A download is encrypted, plays only on that phone, and ends with its licence unless the SDK renews it online. The account turns offline on, the viewer token allows it (`allow_download`), and only proven apps download.
+- `WolvyPlayerController.load(video, preferDownload: true)` plays the downloaded copy when there is one, online or not; `preferDownload: false` streams.
+- Android apps that download declare `net.wolvy.player.WolvyDownloadService` and its permissions (README). On iOS the plugin passes the background session's events to the SDK: nothing to add.
+- iOS core copy: Wolvy-SDK-iOS 1.0.0 (`ios/wolvy_player/CORE_VERSION`).
+
 ## 0.3.0
 
 - **App protection**, from the Wolvy Android SDK 0.2.0 and iOS SDK 0.2.0. When the account sets up protection for the app (dashboard: Settings → Protection → Allowed apps → Protection), the app proves it is genuine before playback: on Android with the customer's own Google Play Integrity, on iOS with Apple's App Attest. A proven app signs its requests and plays like Wolvy Player. Without the setup, or when the proof fails, it plays as before, unless the account only allows proven apps. There's nothing to code.

@@ -14,7 +14,7 @@ import 'controller.dart';
 ///
 /// Android: embedded with hybrid composition, the only way a hardware-protected (Widevine L1)
 /// picture can be shown in Flutter: the texture layer draws native views into a texture, and a
-/// secure surface cannot be drawn there (tested on phones, SDK plan phase 3 step 1). While it is
+/// secure surface cannot be drawn there (tested on phones). While it is
 /// on screen the app's whole window is protected from capture (FLAG_SECURE).
 ///
 /// iOS: a UIKit view (FairPlay). iOS keeps the picture out of screenshots, recordings and

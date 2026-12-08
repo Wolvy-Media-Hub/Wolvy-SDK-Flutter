@@ -35,7 +35,10 @@ class WolvyPlayerController {
   Stream<WolvyEvent> get events => _events.stream;
 
   /// Loads [video]. It starts playing once a [WolvyPlayerView] shows this controller.
-  Future<void> load(WolvyVideo video, {bool autoplay = true}) async {
+  ///
+  /// When [video] is downloaded (`WolvyDownloads`), the downloaded copy plays, with or without a
+  /// connection; [preferDownload] false streams it instead.
+  Future<void> load(WolvyVideo video, {bool autoplay = true, bool preferDownload = true}) async {
     _video = video;
     await _invoke('load', {
       'videoId': video.videoId,
@@ -43,6 +46,7 @@ class WolvyPlayerController {
       'viewerToken': video.viewerToken,
       'hasTokenProvider': video.tokenProvider != null,
       'autoplay': autoplay,
+      'preferDownload': preferDownload,
     });
   }
 

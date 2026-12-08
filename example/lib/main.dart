@@ -1,6 +1,7 @@
 // The Wolvy Flutter SDK's example: paste the embed_url that your server gets from
 // POST /v1/videos/{id}/playback-tokens and press Play. In a real app the three values come from
-// your own server, and the viewer token is never made in the app.
+// your own server, and the viewer token is never made in the app. Download needs a token made
+// with allow_download, offline on for the account and app protection set up for this app.
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -17,9 +18,11 @@ class ExamplePage extends StatefulWidget {
 
 class _ExamplePageState extends State<ExamplePage> {
   final _player = WolvyPlayerController();
+  final _downloads = WolvyDownloads.instance;
   final _input = TextEditingController();
   final _log = <String>[];
   StreamSubscription<WolvyEvent>? _sub;
+  StreamSubscription<WolvyDownloadEvent>? _downloadSub;
   bool _fullscreen = false;
 
   @override
@@ -38,6 +41,23 @@ class _ExamplePageState extends State<ExamplePage> {
       };
       if (line != null) _add(line);
     });
+    _downloadSub = _downloads.events.listen((e) {
+      final line = switch (e) {
+        WolvyDownloadProgressEvent(:final download) => '⇣ ${_describe(download)}',
+        WolvyDownloadStateEvent(:final download) => '⇣ ${_describe(download)}',
+        WolvyDownloadFailedEvent(:final download, :final error) =>
+          '⇣ ✗ ${download.videoId} ${error.reason ?? error.code.value}: ${error.message}',
+        WolvyDownloadRemovedEvent(:final videoId) => '⇣ removed $videoId',
+      };
+      _add(line);
+    });
+  }
+
+  String _describe(WolvyDownload d) {
+    final ends = d.expiresAtTime?.toString().substring(0, 16) ?? '–';
+    final mb = (d.bytes / 1e6).toStringAsFixed(1);
+    return '${d.videoId} ${d.state.name} ${d.percent.toStringAsFixed(1)} % $mb MB'
+        '${d.height == null ? '' : ' ${d.height}p'} ends $ends${d.error == null ? '' : ' (${d.error!.reason})'}';
   }
 
   String _setFullscreen(bool on) {
@@ -53,15 +73,50 @@ class _ExamplePageState extends State<ExamplePage> {
     setState(() => _log.insert(0, '$t  $line'));
   }
 
-  Future<void> _play() async {
+  WolvyVideo? _video() {
     try {
       // A real app passes tokenProvider: (video) => myServer.freshViewerToken(video.videoId)
-      await _player.load(WolvyVideo.fromEmbedUrl(_input.text));
-      _add('load ${_input.text.split('?').first}');
+      return WolvyVideo.fromEmbedUrl(_input.text);
     } on FormatException catch (e) {
       _add('not an embed URL with a viewer token: ${e.message}');
+      return null;
+    }
+  }
+
+  /// Plays the downloaded copy when there is one, unless [stream].
+  Future<void> _play({bool stream = false}) async {
+    final video = _video();
+    if (video == null) return;
+    try {
+      final local = !stream && (await _downloads.get(video.videoId))?.state == WolvyDownloadState.downloaded;
+      await _player.load(video, preferDownload: !stream);
+      _add('load ${video.videoId}${stream ? ' (stream)' : local ? ' (the downloaded copy)' : ''}');
     } on WolvyError catch (e) {
       _add('error ${e.code.value} (${e.reason}): ${e.message}');
+    }
+  }
+
+  Future<void> _download() async {
+    final video = _video();
+    if (video == null) return;
+    await _try(() => _downloads.download(video), 'download ${video.videoId}');
+  }
+
+  Future<void> _remove() async {
+    final video = _video();
+    if (video == null) return;
+    await _try(() => _downloads.remove(video.videoId), 'remove ${video.videoId}');
+  }
+
+  Future<void> _list() async {
+    try {
+      final all = await _downloads.list();
+      _add('downloads: ${all.length}');
+      for (final d in all) {
+        _add('   ${_describe(d)}');
+      }
+    } on WolvyError catch (e) {
+      _add('list: ${e.code.value} ${e.message}');
     }
   }
 
@@ -77,6 +132,7 @@ class _ExamplePageState extends State<ExamplePage> {
   @override
   void dispose() {
     _sub?.cancel();
+    _downloadSub?.cancel();
     _player.dispose();
     super.dispose();
   }
@@ -108,6 +164,7 @@ class _ExamplePageState extends State<ExamplePage> {
               ),
               Wrap(spacing: 8, children: [
                 ElevatedButton(onPressed: _play, child: const Text('Play')),
+                OutlinedButton(onPressed: () => _play(stream: true), child: const Text('Stream')),
                 OutlinedButton(onPressed: () => _try(_player.pause, 'pause()'), child: const Text('Pause')),
                 OutlinedButton(
                     onPressed: () => _try(() async => (await _player.getState()).currentTime, 'currentTime'),
@@ -118,6 +175,12 @@ class _ExamplePageState extends State<ExamplePage> {
                           return _player.seek(s.currentTime + 10);
                         }, 'seek +10'),
                     child: const Text('+10 s')),
+              ]),
+              Wrap(spacing: 8, children: [
+                OutlinedButton(onPressed: _download, child: const Text('Download')),
+                OutlinedButton(onPressed: _remove, child: const Text('Remove')),
+                OutlinedButton(onPressed: _list, child: const Text('List')),
+                OutlinedButton(onPressed: () => _try(_downloads.sync, 'sync'), child: const Text('Sync')),
               ]),
             ],
             Expanded(flex: _fullscreen ? 1 : 3, child: playerView),

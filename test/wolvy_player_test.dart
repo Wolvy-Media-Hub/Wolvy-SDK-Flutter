@@ -33,6 +33,136 @@ void main() {
     });
   });
 
+  group('WolvyDownloads', () {
+    const downloadsChannel = MethodChannel('net.wolvy.player/downloads');
+    final downloads = WolvyDownloads.instance;
+    late List<MethodCall> calls;
+    late Object? Function(MethodCall) answer;
+
+    setUp(() {
+      calls = [];
+      answer = (_) => null;
+      messenger.setMockMethodCallHandler(downloadsChannel, (call) async {
+        calls.add(call);
+        return answer(call);
+      });
+    });
+    tearDown(() {
+      messenger.setMockMethodCallHandler(downloadsChannel, null);
+      downloads.tokenProvider = null;
+    });
+
+    Future<Object?> fromNative(String method, Object? args) async {
+      Object? result;
+      await messenger.handlePlatformMessage(downloadsChannel.name, codec.encodeMethodCall(MethodCall(method, args)), (data) {
+        result = data == null ? null : codec.decodeEnvelope(data);
+      });
+      return result;
+    }
+
+    const downloaded = {
+      'videoId': 'vid', 'accountId': 42, 'title': null, 'state': 'downloaded', 'percent': 100.0,
+      'bytes': 7800000, 'height': 720, 'expiresAt': 1765900000, 'error': null,
+    };
+
+    test('download sends the video, its token and the height', () async {
+      await downloads.download(WolvyVideo(videoId: 'vid', accountId: 42, viewerToken: 'tok'));
+      await downloads.download(WolvyVideo(videoId: 'vid', accountId: 42, viewerToken: 'tok', tokenProvider: (_) async => 'x'), maxHeight: 480);
+      expect(calls.map((c) => c.method), ['download', 'download']);
+      expect(calls[0].arguments, {'videoId': 'vid', 'accountId': 42, 'viewerToken': 'tok', 'hasTokenProvider': false, 'maxHeight': 720});
+      expect((calls[1].arguments as Map)['hasTokenProvider'], true);
+      expect((calls[1].arguments as Map)['maxHeight'], 480);
+    });
+
+    test('list and get read the native answers', () async {
+      answer = (c) => switch (c.method) {
+            'list' => [
+                downloaded,
+                {
+                  'videoId': 'v2', 'accountId': 42, 'state': 'revoked', 'percent': 0, 'bytes': 0,
+                  'error': {'code': 'network_error', 'message': 'This download was removed.', 'reason': 'download_revoked'},
+                },
+              ],
+            'get' => (c.arguments as Map)['videoId'] == 'vid' ? downloaded : null,
+            _ => null,
+          };
+      final all = await downloads.list();
+      expect(all.map((d) => d.state), [WolvyDownloadState.downloaded, WolvyDownloadState.revoked]);
+      expect(all[0].height, 720);
+      expect(all[0].bytes, 7800000);
+      expect(all[0].expiresAtTime, DateTime.fromMillisecondsSinceEpoch(1765900000 * 1000));
+      expect(all[1].error?.reason, 'download_revoked');
+      expect((await downloads.get('vid'))?.percent, 100);
+      expect(await downloads.get('other'), isNull);
+      await downloads.pause('vid');
+      await downloads.resume('vid');
+      await downloads.remove('vid');
+      await downloads.removeAll();
+      await downloads.sync();
+      expect(calls.skip(3).map((c) => c.method), ['pause', 'resume', 'remove', 'removeAll', 'sync']);
+      expect(calls[5].arguments, {'videoId': 'vid'});
+    });
+
+    test('an unknown state reads as failed', () {
+      expect(WolvyDownloadState.fromValue('something new'), WolvyDownloadState.failed);
+      expect(WolvyDownloadState.values.map((s) => s.name),
+          ['queued', 'downloading', 'paused', 'downloaded', 'expired', 'revoked', 'failed']);
+    });
+
+    test('native errors become WolvyError with the reason', () async {
+      answer = (_) => throw PlatformException(code: 'failed', message: 'no service', details: {'reason': 'download_service_missing'});
+      await expectLater(
+          downloads.download(WolvyVideo(videoId: 'vid', accountId: 42, viewerToken: 'tok')),
+          throwsA(isA<WolvyError>()
+              .having((e) => e.code, 'code', WolvyErrorCode.failed)
+              .having((e) => e.reason, 'reason', 'download_service_missing')));
+    });
+
+    test('native events arrive typed on the stream', () async {
+      final got = <WolvyDownloadEvent>[];
+      final sub = downloads.events.listen(got.add);
+      await Future<void>.delayed(Duration.zero);
+      expect(calls.single.method, 'listen'); // the native side starts sending events
+      await fromNative('event', {'name': 'downloadProgress', 'data': {'download': {...downloaded, 'state': 'downloading', 'percent': 29.6}}});
+      await fromNative('event', {'name': 'downloadState', 'data': {'download': downloaded}});
+      await fromNative('event', {
+        'name': 'downloadFailed',
+        'data': {
+          'download': {...downloaded, 'state': 'failed'},
+          'error': {'code': 'network_error', 'message': 'Too many devices.', 'reason': 'device_limit'},
+        },
+      });
+      await fromNative('event', {'name': 'downloadRemoved', 'data': {'videoId': 'vid'}});
+      await fromNative('event', {'name': 'something new', 'data': {}});
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+      expect(got.map((e) => e.name), ['downloadProgress', 'downloadState', 'downloadFailed', 'downloadRemoved']);
+      expect((got[0] as WolvyDownloadProgressEvent).download.percent, 29.6);
+      expect((got[2] as WolvyDownloadFailedEvent).error.reason, 'device_limit');
+      expect((got[3] as WolvyDownloadRemovedEvent).videoId, 'vid');
+    });
+
+    test('renewal tokens: the video\'s own provider first, then tokenProvider', () async {
+      final seen = <String>[];
+      expect(await fromNative('fetchViewerToken', {'videoId': 'nobody', 'accountId': 42, 'viewerToken': 'old'}), isNull);
+      downloads.tokenProvider = (v) async {
+        seen.add('global ${v.videoId} ${v.accountId} ${v.viewerToken}');
+        return 'from-global';
+      };
+      expect(calls.last.method, 'setTokenProvider');
+      expect(calls.last.arguments, {'enabled': true});
+      expect(await fromNative('fetchViewerToken', {'videoId': 'stored', 'accountId': 42, 'viewerToken': 'old'}), 'from-global');
+      await downloads.download(WolvyVideo(videoId: 'own', accountId: 42, viewerToken: 't', tokenProvider: (v) async {
+        seen.add('own ${v.videoId}');
+        return 'from-own';
+      }));
+      expect(await fromNative('fetchViewerToken', {'videoId': 'own', 'accountId': 42, 'viewerToken': 't'}), 'from-own');
+      expect(seen, ['global stored 42 old', 'own own']);
+      downloads.tokenProvider = null;
+      expect(calls.last.arguments, {'enabled': false});
+    });
+  });
+
   group('WolvyPlayerController', () {
     late List<MethodCall> calls;
     late List<MethodCall> pluginCalls;
@@ -62,7 +192,13 @@ void main() {
       expect(pluginCalls.map((e) => e.method), ['create']);
       expect(calls.single.method, 'load');
       expect(calls.single.arguments,
-          {'videoId': 'vid', 'accountId': 42, 'viewerToken': 'tok', 'hasTokenProvider': false, 'autoplay': false});
+          {'videoId': 'vid', 'accountId': 42, 'viewerToken': 'tok', 'hasTokenProvider': false, 'autoplay': false, 'preferDownload': true});
+    });
+
+    test('load plays the downloaded copy unless preferDownload is false', () async {
+      final c = WolvyPlayerController();
+      await c.load(WolvyVideo(videoId: 'vid', accountId: 42, viewerToken: 'tok'), preferDownload: false);
+      expect((calls.single.arguments as Map)['preferDownload'], false);
     });
 
     test('one native player for the life of the controller (views come and go)', () async {

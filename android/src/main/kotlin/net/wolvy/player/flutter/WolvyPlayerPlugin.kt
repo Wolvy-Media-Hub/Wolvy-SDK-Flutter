@@ -7,11 +7,14 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import net.wolvy.player.BuildConfig as CoreBuildConfig
+import net.wolvy.player.WolvyDownloads
 
 /**
  * The players live here, one per Dart WolvyPlayerController, created and disposed over the
  * `net.wolvy.player` channel. Views (`net.wolvy.player/view`) only show a player: when Flutter
  * replaces a view (fullscreen, any change of layout), the player goes on in the new one.
+ * Dart's WolvyDownloads talks to [WolvyFlutterDownloads] (`net.wolvy.player/downloads`).
  */
 class WolvyPlayerPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler {
     private var channel: MethodChannel? = null
@@ -20,6 +23,7 @@ class WolvyPlayerPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
     private val players = HashMap<Int, WolvyFlutterPlayer>()
     private var nextId = 1
     private var factory: WolvyViewFactory? = null
+    private var downloads: WolvyFlutterDownloads? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         messenger = binding.binaryMessenger
@@ -28,6 +32,9 @@ class WolvyPlayerPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
         val f = WolvyViewFactory { id -> players[id]?.player }
         factory = f
         binding.platformViewRegistry.registerViewFactory(VIEW_TYPE, f)
+        // Before anything opens the core's downloads, so Wolvy sees this package's version.
+        WolvyDownloads.setSdkHeader(SDK)
+        downloads = WolvyFlutterDownloads(binding.applicationContext, binding.binaryMessenger)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -36,6 +43,8 @@ class WolvyPlayerPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
         players.values.forEach { it.release() }
         players.clear()
         factory = null
+        downloads?.release()
+        downloads = null
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -61,6 +70,8 @@ class WolvyPlayerPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
     companion object {
         const val CHANNEL = "net.wolvy.player"
         const val VIEW_TYPE = "net.wolvy.player/view"
-        const val VERSION = "0.3.0"
+        const val VERSION = "1.0.0"
+        /** X-Wolvy-SDK, e.g. `wolvy-flutter/1.0.0+android.1.0.0`. */
+        val SDK = "wolvy-flutter/$VERSION+android.${CoreBuildConfig.SDK_VERSION}"
     }
 }

@@ -4,16 +4,19 @@ import UIKit
 /// The players live here, one per Dart WolvyPlayerController, created and disposed over the
 /// `net.wolvy.player` channel. Views (`net.wolvy.player/view`) only show a player: when Flutter
 /// replaces a view (fullscreen, any change of layout), the player goes on in the new one.
-/// The same protocol as the Android side.
+/// The same protocol as the Android side. Dart's WolvyDownloads talks to `WolvyFlutterDownloads`
+/// (`net.wolvy.player/downloads`); the plugin passes the downloads' background session events on
+/// from the app delegate, so apps add nothing for downloads on iOS.
 public final class WolvyPlayerPlugin: NSObject, FlutterPlugin {
     static let channelName = "net.wolvy.player"
     static let viewType = "net.wolvy.player/view"
     /// This package's version, sent to Wolvy in X-Wolvy-SDK.
-    static let version = "0.3.0"
+    static let version = "1.0.0"
 
     private let messenger: FlutterBinaryMessenger
     private var players: [Int: WolvyFlutterPlayer] = [:]
     private var nextId = 1
+    private var downloads: WolvyFlutterDownloads?
 
     init(messenger: FlutterBinaryMessenger) {
         self.messenger = messenger
@@ -25,6 +28,21 @@ public final class WolvyPlayerPlugin: NSObject, FlutterPlugin {
         let channel = FlutterMethodChannel(name: channelName, binaryMessenger: registrar.messenger())
         registrar.addMethodCallDelegate(instance, channel: channel)
         registrar.register(WolvyViewFactory { [weak instance] id in instance?.players[id]?.player }, withId: viewType)
+        registrar.addApplicationDelegate(instance)
+        MainActor.assumeIsolated {
+            instance.downloads = WolvyFlutterDownloads(messenger: registrar.messenger())
+        }
+    }
+
+    /// iOS finished (or needs the app for) the downloads' background session.
+    public func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                            completionHandler: @escaping () -> Void) -> Bool {
+        // Another session of the app's: leave it, and don't open the downloads for it.
+        guard identifier == WolvyDownloads.sessionIdentifier else { return false }
+        return MainActor.assumeIsolated {
+            let downloads = self.downloads?.downloads() ?? WolvyDownloads.shared
+            return downloads.handleEventsForBackgroundURLSession(identifier, completionHandler: completionHandler)
+        }
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -50,6 +68,8 @@ public final class WolvyPlayerPlugin: NSObject, FlutterPlugin {
         MainActor.assumeIsolated {
             players.values.forEach { $0.release() }
             players.removeAll()
+            downloads?.release()
+            downloads = nil
         }
     }
 }
