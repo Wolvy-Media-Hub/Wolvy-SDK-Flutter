@@ -26,7 +26,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        // Add this id to the test account's Allowed apps (Settings → Protection).
+        // Add this id to the test account's Allowed apps (Settings → Apps).
         applicationId = (findProperty("exampleAppId") as String?) ?: "net.wolvy.player.flutter.example"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
