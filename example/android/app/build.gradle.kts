@@ -7,7 +7,7 @@ plugins {
 }
 
 // App protection and offline tests need the example installed from Google Play under an app that
-// is set up in Play Console: -PexampleAppId=net.wolvy.spike.attest -PexampleVersionCode=N
+// is set up in Play Console: -PexampleAppId=<your Play Console app id> -PexampleVersionCode=N
 // -PuploadKeyProps=/path/upload.properties (storeFile, storePassword, keyAlias, keyPassword; kept
 // outside the repository) for `flutter build appbundle`. Without them: the usual example, debug-signed.
 val uploadProps = (findProperty("uploadKeyProps") as String?)?.let { path ->

@@ -107,11 +107,11 @@ await player.load(WolvyVideo(videoId: id, accountId: 42, viewerToken: anyToken))
 
 | `WolvyDownloads.instance` | |
 |---|---|
-| `download(video, maxHeight: 720)` | The tallest quality at or under `maxHeight` (480 at most on an Android phone with software DRM), its audio and captions. The licence comes first, so a refusal costs no bandwidth. Calling it again continues a stopped download or renews a due licence |
+| `download(video, maxHeight: 720)` | The tallest quality at or under `maxHeight` (480 at most on an Android phone with software DRM), its audio and captions. The licence is asked for first, so a refused download uses no bandwidth. Calling it again continues a stopped download or renews a due licence |
 | `pause(videoId)`, `resume(videoId)` | |
 | `remove(videoId)`, `removeAll()` | Deletes the files and the licence, and tells Wolvy (now or when next online), which frees the viewer's device |
 | `list()`, `get(videoId)` | `WolvyDownload`: `state` (`queued`, `downloading`, `paused`, `downloaded`, `expired`, `revoked`, `failed`), `percent`, `bytes`, `height`, `expiresAt` (Unix seconds; `expiresAtTime`), `error` |
-| `sync()` | Sends offline plays, deletes revoked downloads and renews due licences. The SDK also does it at start, when the network comes back and after each play |
+| `sync()` | Sends offline plays, deletes revoked downloads and renews due licences. The SDK also does it when the app starts, when the network comes back and after each play |
 | `tokenProvider` | For renewals, see above |
 | `events` | `WolvyDownloadProgressEvent` (about once a second), `WolvyDownloadStateEvent`, `WolvyDownloadFailedEvent` (with `error`), `WolvyDownloadRemovedEvent` |
 
