@@ -1,6 +1,7 @@
 ## 1.0.0
 
 - **The first stable release.** From here the public API follows semantic versioning: nothing breaks before 2.0.0.
+- Needs Flutter 3.50 or later, the version the plugin's Android and iOS builds are made and tested with.
 - **Offline downloads**, from the Wolvy Android SDK 1.0.0 and iOS SDK 1.0.0. `WolvyDownloads.instance`: `download(video, maxHeight: 720)`, `pause`, `resume`, `remove`, `removeAll`, `list`, `get`, `sync`, a `tokenProvider` for renewals, and `events` (`WolvyDownloadProgressEvent`, `WolvyDownloadStateEvent`, `WolvyDownloadFailedEvent`, `WolvyDownloadRemovedEvent`). A download is encrypted, plays only on that phone, and ends with its licence unless the SDK renews it online. The account turns offline on, the viewer token allows it (`allow_download`), and only proven apps download.
 - `WolvyPlayerController.load(video, preferDownload: true)` plays the downloaded copy when there is one, online or not; `preferDownload: false` streams.
 - Android apps that download declare `net.wolvy.player.WolvyDownloadService` and its permissions (README). On iOS the plugin passes the background session's events to the SDK: nothing to add.

@@ -13,6 +13,8 @@ Plays Wolvy's DRM-protected video in Flutter apps with the viewer watermark, scr
 flutter pub add wolvy_player
 ```
 
+Flutter 3.50 or later.
+
 - **Android:** the Wolvy Android SDK (`net.wolvy:wolvy-player`) comes from Maven Central with it. `minSdk` 24.
 - **iOS:** iOS 15 or later (with CocoaPods, `platform :ios, '15.0'` in `ios/Podfile`). The Wolvy iOS SDK is inside the package (a pinned copy of its sources, see `ios/wolvy_player/CORE_VERSION`), so it works with Swift Package Manager and with CocoaPods alike.
 

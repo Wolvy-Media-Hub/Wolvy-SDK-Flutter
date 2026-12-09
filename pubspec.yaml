@@ -6,7 +6,7 @@ repository: https://github.com/Wolvy-Media-Hub/Wolvy-SDK-Flutter
 issue_tracker: https://github.com/Wolvy-Media-Hub/Wolvy-SDK-Flutter/issues
 environment:
   sdk: ^3.5.0
-  flutter: '>=3.24.0'
+  flutter: '>=3.50.0'
 
 dependencies:
   flutter:
