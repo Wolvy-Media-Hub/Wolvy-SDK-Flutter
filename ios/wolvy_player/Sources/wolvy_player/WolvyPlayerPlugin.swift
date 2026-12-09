@@ -17,6 +17,7 @@ public final class WolvyPlayerPlugin: NSObject, FlutterPlugin {
     private var players: [Int: WolvyFlutterPlayer] = [:]
     private var nextId = 1
     private var downloads: WolvyFlutterDownloads?
+    private var factory: WolvyViewFactory?
 
     init(messenger: FlutterBinaryMessenger) {
         self.messenger = messenger
@@ -27,7 +28,9 @@ public final class WolvyPlayerPlugin: NSObject, FlutterPlugin {
         let instance = WolvyPlayerPlugin(messenger: registrar.messenger())
         let channel = FlutterMethodChannel(name: channelName, binaryMessenger: registrar.messenger())
         registrar.addMethodCallDelegate(instance, channel: channel)
-        registrar.register(WolvyViewFactory { [weak instance] id in instance?.players[id]?.player }, withId: viewType)
+        let factory = WolvyViewFactory { [weak instance] id in instance?.players[id]?.player }
+        instance.factory = factory
+        registrar.register(factory, withId: viewType)
         registrar.addApplicationDelegate(instance)
         // Published, so the engine calls detachFromEngine(for:) when it goes away: the players are
         // released and the downloads' token provider leaves the core.
@@ -67,6 +70,12 @@ public final class WolvyPlayerPlugin: NSObject, FlutterPlugin {
                     players.removeValue(forKey: id)?.release()
                 }
                 result(nil)
+            case "setShowControls":
+                let args = call.arguments as? [String: Any]
+                if let viewId = args?["viewId"] as? Int {
+                    factory?.setShowControls(viewId, args?["showControls"] as? Bool ?? true)
+                }
+                result(nil)
             default:
                 result(FlutterMethodNotImplemented)
             }
@@ -86,6 +95,8 @@ public final class WolvyPlayerPlugin: NSObject, FlutterPlugin {
 /// Makes the native views. A view shows the player its creation parameters name.
 final class WolvyViewFactory: NSObject, FlutterPlatformViewFactory {
     private let lookup: @MainActor (Int) -> WolvyPlayer?
+    /// The views Flutter shows now, by platform view id: held weakly, Flutter owns them.
+    private let views = NSMapTable<NSNumber, WolvyPlayerView>.strongToWeakObjects()
 
     init(lookup: @escaping @MainActor (Int) -> WolvyPlayer?) {
         self.lookup = lookup
@@ -98,8 +109,15 @@ final class WolvyViewFactory: NSObject, FlutterPlatformViewFactory {
             let view = WolvyPlayerView(frame: frame)
             view.showControls = params?["showControls"] as? Bool ?? true
             view.player = (params?["playerId"] as? Int).flatMap(lookup)
+            views.setObject(view, forKey: NSNumber(value: viewId))
             return WolvyPlatformView(view)
         }
+    }
+
+    /// WolvyPlayerView.showControls changed in Dart. A view that is gone is left alone.
+    @MainActor
+    func setShowControls(_ viewId: Int, _ show: Bool) {
+        views.object(forKey: NSNumber(value: viewId))?.showControls = show
     }
 
     func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol {

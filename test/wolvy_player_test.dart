@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wolvy_player/wolvy_player.dart';
 
@@ -412,6 +414,40 @@ void main() {
       final resets = pluginCalls.map((c) => (c.arguments as Map)['reset']).toList();
       expect(resets, everyElement(isA<bool>()));
       expect(resets.last, isFalse);
+    });
+
+    testWidgets('a change of showControls goes to the native view on screen', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final platformViews = <MethodCall>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async {
+        platformViews.add(call);
+        return null;
+      });
+      try {
+        final c = WolvyPlayerController();
+        Widget view(bool show) =>
+            Directionality(textDirection: TextDirection.ltr, child: WolvyPlayerView(controller: c, showControls: show));
+        await tester.pumpWidget(view(true));
+        await tester.pumpAndSettle();
+        final create = platformViews.singleWhere((e) => e.method == 'create');
+        final viewId = (create.arguments as Map)['id'];
+        expect((create.arguments as Map)['viewType'], WolvyPlayerView.viewType);
+
+        await tester.pumpWidget(view(false));
+        await tester.pumpAndSettle();
+        final sent = pluginCalls.where((e) => e.method == 'setShowControls').map((e) => e.arguments).toList();
+        // Once when the view exists (the value may have changed meanwhile), then the change.
+        expect(sent, [
+          {'viewId': viewId, 'showControls': true},
+          {'viewId': viewId, 'showControls': false},
+        ]);
+        // The native view stays: only its controls change.
+        expect(platformViews.where((e) => e.method == 'create').length, 1);
+        await tester.pumpWidget(const SizedBox());
+      } finally {
+        messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
 
     test('the player colour is a positive 0xAARRGGBB on Android and iOS', () {

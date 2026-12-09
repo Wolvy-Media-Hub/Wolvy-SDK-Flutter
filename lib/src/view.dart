@@ -24,7 +24,8 @@ class WolvyPlayerView extends StatefulWidget {
 
   final WolvyPlayerController controller;
 
-  /// False for a bare player: draw your own controls with the controller.
+  /// False for a bare player: draw your own controls with the controller. A change applies to
+  /// the view on screen.
   final bool showControls;
 
   static const String viewType = 'net.wolvy.player/view';
@@ -34,12 +35,34 @@ class WolvyPlayerView extends StatefulWidget {
 }
 
 class _WolvyPlayerViewState extends State<WolvyPlayerView> {
+  static const MethodChannel _plugin = MethodChannel('net.wolvy.player');
+
   late Future<int> _playerId = widget.controller.playerId;
+
+  /// The native view's id, once Flutter has made it.
+  int? _viewId;
 
   @override
   void didUpdateWidget(WolvyPlayerView old) {
     super.didUpdateWidget(old);
     if (old.controller != widget.controller) _playerId = widget.controller.playerId;
+    if (old.showControls != widget.showControls) _sendShowControls();
+  }
+
+  void _viewCreated(int viewId) {
+    if (!mounted) return;
+    _viewId = viewId;
+    // showControls may have changed while the native view was being made.
+    _sendShowControls();
+  }
+
+  /// The native view is made with showControls; later changes go to it here.
+  void _sendShowControls() {
+    final viewId = _viewId;
+    if (viewId == null) return;
+    _plugin
+        .invokeMethod<void>('setShowControls', {'viewId': viewId, 'showControls': widget.showControls})
+        .catchError((Object _) {}); // the view is gone, or the engine is going away
   }
 
   @override
@@ -60,6 +83,7 @@ class _WolvyPlayerViewState extends State<WolvyPlayerView> {
             layoutDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
             creationParams: <String, Object?>{'playerId': id, 'showControls': widget.showControls},
             creationParamsCodec: const StandardMessageCodec(),
+            onPlatformViewCreated: _viewCreated,
             gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
               Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
             },
@@ -85,6 +109,7 @@ class _WolvyPlayerViewState extends State<WolvyPlayerView> {
               onFocus: () => params.onFocusChanged(true),
             )
               ..addOnPlatformViewCreatedListener(params.onPlatformViewCreated)
+              ..addOnPlatformViewCreatedListener(_viewCreated)
               ..create();
           },
         );

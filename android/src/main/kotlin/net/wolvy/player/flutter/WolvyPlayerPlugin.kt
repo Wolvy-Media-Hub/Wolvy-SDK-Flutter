@@ -64,6 +64,11 @@ class WolvyPlayerPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
                 call.argument<Int>("playerId")?.let { players.remove(it)?.release() }
                 result.success(null)
             }
+            "setShowControls" -> {
+                val viewId = call.argument<Int>("viewId")
+                if (viewId != null) factory?.setShowControls(viewId, call.argument<Boolean>("showControls") ?: true)
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }
