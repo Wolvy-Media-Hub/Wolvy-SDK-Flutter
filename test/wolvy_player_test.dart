@@ -25,6 +25,16 @@ void main() {
       expect(() => WolvyVideo.fromEmbedUrl('https://embed.wolvy.stream/v1/NDI='), throwsFormatException);
       expect(() => WolvyVideo.fromEmbedUrl('https://embed.wolvy.stream/v1?vt=x'), throwsFormatException);
       expect(() => WolvyVideo.fromEmbedUrl('https://embed.wolvy.stream/v1/bm90IGEgbnVtYmVy?vt=x'), throwsFormatException);
+      // Values the constructor refuses are a FormatException here too, never an ArgumentError.
+      for (final url in [
+        'https://embed.wolvy.stream/bad%20id/NDI=?vt=x', // a video id with a space
+        'https://embed.wolvy.stream/v1/MA==?vt=x', // account 0
+        'https://embed.wolvy.stream/v1/LTE=?vt=x', // account -1
+        'https://embed.wolvy.stream/v1/NDI=?vt=%20', // a blank token
+        'https://embed.wolvy.stream/v1/NDI=?vt=%E0%A4%A', // a broken escape
+      ]) {
+        expect(() => WolvyVideo.fromEmbedUrl(url), throwsFormatException, reason: url);
+      }
       expect(() => WolvyVideo(videoId: 'bad id!', accountId: 1, viewerToken: 't'), throwsArgumentError);
       expect(() => WolvyVideo(videoId: 'v', accountId: 1, viewerToken: ' '), throwsArgumentError);
     });

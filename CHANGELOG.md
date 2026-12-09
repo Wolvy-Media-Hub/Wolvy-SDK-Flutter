@@ -11,6 +11,7 @@
 - iOS: the plugin now hears when its Flutter engine goes away, so its players are released and its download token provider is dropped.
 - `dispose()` while the native player is still being created no longer leaves the controller (and its video's token) reachable.
 - After a hot restart, the first new player releases the players of the Dart code before it.
+- `WolvyVideo.fromEmbedUrl` throws only `FormatException`, as documented: a URL whose video id, account id or token the constructor refuses no longer throws `ArgumentError`.
 - `WolvyVideoInfo.playerColor` is a positive 0xAARRGGBB on Android too (it was negative there), as on iOS: ready for `Color(playerColor!)`.
 - Android: `download_service_missing` is given only when `WolvyDownloadService` is not declared; other errors arrive as `failed` with their message.
 - iOS core copy: Wolvy-SDK-iOS 1.0.0 (`ios/wolvy_player/CORE_VERSION`).

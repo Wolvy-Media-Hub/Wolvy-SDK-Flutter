@@ -49,7 +49,13 @@ class WolvyVideo {
       account = null;
     }
     if (account == null) throw const FormatException('The second part of the path is not a base64 account id.');
-    return WolvyVideo(videoId: parts[0], accountId: account, viewerToken: vt, tokenProvider: tokenProvider);
+    try {
+      return WolvyVideo(videoId: parts[0], accountId: account, viewerToken: vt, tokenProvider: tokenProvider);
+    } on ArgumentError catch (e) {
+      // A value the constructor refuses (a video id with other characters, an account id of 0, an
+      // empty token): still "not such a URL". The message names the part, never the token.
+      throw FormatException('${e.name ?? 'A value'} ${e.message}.');
+    }
   }
 
   /// No token: safe to log.
