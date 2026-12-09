@@ -7,7 +7,6 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import net.wolvy.player.AppRenderVideoSource
-import net.wolvy.player.BuildConfig as CoreBuildConfig
 import net.wolvy.player.Progress
 import net.wolvy.player.Qualities
 import net.wolvy.player.State
@@ -39,7 +38,7 @@ internal class WolvyFlutterPlayer(
         // Built from the context, so the app proves itself (app protection) when the account set it up.
         AppRenderVideoSource(
             context,
-            "wolvy-flutter/${WolvyPlayerPlugin.VERSION}+android.${CoreBuildConfig.SDK_VERSION}",
+            WolvyPlayerPlugin.SDK,
         ),
     )
     @Volatile private var disposed = false
@@ -103,7 +102,7 @@ internal class WolvyFlutterPlayer(
                         call.argument<String>("viewerToken") ?: "",
                         if (call.argument<Boolean>("hasTokenProvider") == true) tokenProvider else null,
                     )
-                    player.load(video, call.argument<Boolean>("autoplay") ?: true)
+                    player.load(video, call.argument<Boolean>("autoplay") ?: true, call.argument<Boolean>("preferDownload") ?: true)
                     null
                 }
                 "play" -> { player.play(); null }
@@ -127,7 +126,8 @@ internal class WolvyFlutterPlayer(
                         "chapters" to i.chapters.map { mapOf("start" to it.start, "end" to it.end, "title" to it.title) },
                         "moments" to i.moments.map { mapOf("timestamp" to it.timestamp, "label" to it.label) },
                         "viewerId" to i.viewerId,
-                        "playerColor" to i.playerColor,
+                        // 0xAARRGGBB as a positive number, as on iOS (the core gives a signed Int).
+                        "playerColor" to i.playerColor?.let { it.toLong() and 0xFFFFFFFFL },
                         "poster" to i.poster,
                     )
                 }

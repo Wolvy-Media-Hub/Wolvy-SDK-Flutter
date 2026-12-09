@@ -49,7 +49,13 @@ class WolvyVideo {
       account = null;
     }
     if (account == null) throw const FormatException('The second part of the path is not a base64 account id.');
-    return WolvyVideo(videoId: parts[0], accountId: account, viewerToken: vt, tokenProvider: tokenProvider);
+    try {
+      return WolvyVideo(videoId: parts[0], accountId: account, viewerToken: vt, tokenProvider: tokenProvider);
+    } on ArgumentError catch (e) {
+      // A value the constructor refuses (a video id with other characters, an account id of 0, an
+      // empty token): still "not such a URL". The message names the part, never the token.
+      throw FormatException('${e.name ?? 'A value'} ${e.message}.');
+    }
   }
 
   /// No token: safe to log.
@@ -193,7 +199,8 @@ class WolvyVideoInfo {
   final List<WolvyMoment> moments;
   final String? viewerId;
 
-  /// 0xAARRGGBB, or null.
+  /// The account's player colour as 0xAARRGGBB, a positive number (`0xFF1E88E5` for #1E88E5,
+  /// ready for `Color(playerColor!)`) on Android and iOS alike, or null.
   final int? playerColor;
   final String? poster;
 
@@ -205,7 +212,8 @@ class WolvyVideoInfo {
             .map((e) => WolvyMoment(_d((e as Map)['timestamp']), (e['label'] as String?) ?? ''))
             .toList(),
         viewerId: m['viewerId'] as String?,
-        playerColor: (m['playerColor'] as num?)?.toInt(),
+        // Positive whatever sign the native side gave it.
+        playerColor: (m['playerColor'] as num?)?.toInt().toUnsigned(32),
         poster: m['poster'] as String?,
       );
 }

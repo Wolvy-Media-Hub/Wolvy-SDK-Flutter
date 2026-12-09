@@ -39,6 +39,8 @@ sealed class WolvyEvent {
         return WolvyErrorEvent(WolvyError.fromMap(data));
       case 'captioncue':
         return WolvyCaptionCueEvent(data['text'] as String?);
+      case 'screencapturechange':
+        return WolvyScreenCaptureChangeEvent(data['captured'] == true);
     }
     return null;
   }
@@ -115,8 +117,16 @@ class WolvyErrorEvent extends WolvyEvent {
   final WolvyError error;
 }
 
-/// Flutter/Android only: the caption text to show now, for apps that draw their own captions.
+/// The caption text to show now, or null: for apps that draw their own captions.
 class WolvyCaptionCueEvent extends WolvyEvent {
   const WolvyCaptionCueEvent(this.text) : super('captioncue');
   final String? text;
+}
+
+/// iOS only: the screen started or stopped being recorded, mirrored or captured. iOS itself
+/// blanks the protected video in captures; react if you want more (pause, cover). Android protects
+/// the whole window instead and sends nothing.
+class WolvyScreenCaptureChangeEvent extends WolvyEvent {
+  const WolvyScreenCaptureChangeEvent(this.captured) : super('screencapturechange');
+  final bool captured;
 }

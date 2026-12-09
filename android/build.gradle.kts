@@ -1,5 +1,5 @@
 group = "net.wolvy.player.flutter"
-version = "0.1.0"
+version = "1.0.0"
 
 buildscript {
     val kotlinVersion = "2.4.20"
@@ -79,5 +79,5 @@ dependencies {
 }
 
 dependencies {
-    implementation("net.wolvy:wolvy-player:0.2.0")
+    implementation("net.wolvy:wolvy-player:1.0.1")
 }

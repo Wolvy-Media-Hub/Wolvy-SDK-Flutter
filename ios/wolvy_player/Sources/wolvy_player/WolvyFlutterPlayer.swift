@@ -12,8 +12,7 @@ final class WolvyFlutterPlayer: WolvyPlayerListener {
 
     init(messenger: FlutterBinaryMessenger, playerId: Int) {
         channel = FlutterMethodChannel(name: "net.wolvy.player/player_\(playerId)", binaryMessenger: messenger)
-        player = WolvyPlayer(source: WolvyAppRenderVideoSource(
-            sdk: "wolvy-flutter/\(WolvyPlayerPlugin.version)+ios.\(WolvyPlayer.sdkVersion)"))
+        player = WolvyPlayer(source: WolvyAppRenderVideoSource(sdk: WolvyFlutterDownloads.sdk))
         player.addListener(self)
         channel.setMethodCallHandler { [weak self] call, result in
             MainActor.assumeIsolated { self?.handle(call, result) }
@@ -40,7 +39,8 @@ final class WolvyFlutterPlayer: WolvyPlayerListener {
                     accountId: Int64(truncating: args["accountId"] as? NSNumber ?? 0),
                     viewerToken: args["viewerToken"] as? String ?? "",
                     tokenProvider: (args["hasTokenProvider"] as? Bool ?? false) ? tokenProvider() : nil)
-                try player.load(video, autoplay: args["autoplay"] as? Bool ?? true)
+                try player.load(video, autoplay: args["autoplay"] as? Bool ?? true,
+                                preferDownload: args["preferDownload"] as? Bool ?? true)
                 value = nil
             case "play": try player.play(); value = nil
             case "pause": try player.pause(); value = nil
@@ -133,6 +133,7 @@ final class WolvyFlutterPlayer: WolvyPlayerListener {
         send("error", ["code": error.code.rawValue, "message": error.message, "reason": Self.null(error.reason)])
     }
     func onCaptionCue(_ text: String?) { send("captioncue", ["text": Self.null(text)]) }
+    func onScreenCaptureChange(_ captured: Bool) { send("screencapturechange", ["captured": captured]) }
 
     // MARK: - Maps for the standard codec (nil is NSNull)
 
@@ -156,7 +157,7 @@ final class WolvyFlutterPlayer: WolvyPlayerListener {
             "chapters": i.chapters.map { ["start": $0.start, "end": $0.end, "title": $0.title] },
             "moments": i.moments.map { ["timestamp": $0.timestamp, "label": $0.label] },
             "viewerId": null(i.viewerId),
-            // Dart reads the colour as 0xAARRGGBB, as Android sends it.
+            // 0xAARRGGBB as a positive number, as Android sends it.
             "playerColor": null(i.playerColor.flatMap(argb)),
             "poster": null(i.poster?.absoluteString),
         ]
