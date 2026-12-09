@@ -138,7 +138,7 @@ await player.load(WolvyVideo(videoId: id, accountId: 42, viewerToken: anyToken))
 
 Run `flutter test`, and in `example/`: `flutter build apk --release` (Android) or `flutter build ios --simulator` / `flutter build ios --release --no-codesign` (iOS). Add `net.wolvy.player.flutter.example` to a test account's Allowed apps, platform Android and platform iOS. The example's **Download**, **Remove**, **List** and **Sync** buttons try offline downloads (the account needs offline on, the token `allow_download`, and the app's protection set up).
 
-To update the Wolvy iOS SDK inside the package: `tool/sync_ios_core.sh ../Wolvy-SDK-iOS` (a checkout at the wanted tag), then build and test; CI checks the copy against the commit in `ios/wolvy_player/CORE_VERSION`. `spike/` is an early test app.
+To update the Wolvy iOS SDK inside the package: `tool/sync_ios_core.sh ../Wolvy-SDK-iOS` (a checkout at the wanted tag), then build and test; CI checks the copy against the commit in `ios/wolvy_player/CORE_VERSION`.
 
 To try changes to the Wolvy Android SDK, build it into your local Maven repository and set `wolvy.useMavenLocal=true` in the app's `android/gradle.properties`:
 
