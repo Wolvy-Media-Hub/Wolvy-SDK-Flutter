@@ -11,6 +11,7 @@
 - iOS: the plugin now hears when its Flutter engine goes away, so its players are released and its download token provider is dropped.
 - `dispose()` while the native player is still being created no longer leaves the controller (and its video's token) reachable.
 - After a hot restart, the first new player releases the players of the Dart code before it.
+- On Android, an app that has downloaded before opens its downloads when the plugin starts, as on iOS: unfinished downloads go on, and offline plays are sent and due licences renewed from the app's start, not only once the app first uses `WolvyDownloads`.
 - `WolvyScreenCaptureChangeEvent` (iOS): the screen started or stopped being recorded, mirrored or captured.
 - `WolvyCaptionCueEvent` comes on iOS too; its doc said Android only.
 - A change of `WolvyPlayerView.showControls` applies to the view on screen; it was read only when the native view was made.

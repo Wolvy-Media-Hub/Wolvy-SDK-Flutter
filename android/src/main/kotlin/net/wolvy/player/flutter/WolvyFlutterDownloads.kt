@@ -3,6 +3,7 @@ package net.wolvy.player.flutter
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -12,6 +13,7 @@ import net.wolvy.player.WolvyDownloadListener
 import net.wolvy.player.WolvyDownloads
 import net.wolvy.player.WolvyError
 import net.wolvy.player.WolvyVideo
+import java.io.File
 import java.io.IOException
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
@@ -21,8 +23,9 @@ import java.util.concurrent.TimeUnit
 /**
  * Dart's WolvyDownloads: the Wolvy Android SDK's WolvyDownloads, driven over the
  * `net.wolvy.player/downloads` channel. No download logic here: commands go to the core, events
- * and token requests come back. The core is opened on the first call, so apps that only stream
- * never open the download cache.
+ * and token requests come back. The core is opened when the plugin starts if this app has
+ * downloaded before (so downloads go on, sync and renew from the app's start), else on the first
+ * call: apps that only stream never open the download cache.
  */
 internal class WolvyFlutterDownloads(
     private val context: Context,
@@ -36,6 +39,14 @@ internal class WolvyFlutterDownloads(
 
     init {
         channel.setMethodCallHandler(this)
+        // Main thread (the plugin is attaching). Nothing here may stop the app from starting.
+        if (usedBefore(context)) {
+            try {
+                downloads()
+            } catch (e: Exception) {
+                Log.w(TAG, "downloads not opened at start: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     private fun downloads(): WolvyDownloads =
@@ -193,6 +204,14 @@ internal class WolvyFlutterDownloads(
         private val owners = ArrayList<WeakReference<WolvyFlutterDownloads>>()
 
         const val CHANNEL = "net.wolvy.player/downloads"
+        private const val TAG = "WolvyPlayer"
+
+        /**
+         * Whether this app has downloaded before: the same check as the Wolvy Android SDK's own
+         * (its download store, kept in the app's no-backup files once anything was downloaded).
+         */
+        internal fun usedBefore(context: Context): Boolean =
+            File(File(context.noBackupFilesDir, "wolvy-offline"), "downloads.json").exists()
 
         /** The core's IllegalStateException when WolvyDownloadService is not declared in the app's manifest. */
         internal fun isServiceMissing(e: IllegalStateException): Boolean =
