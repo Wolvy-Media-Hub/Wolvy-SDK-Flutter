@@ -133,6 +133,7 @@ final class WolvyFlutterPlayer: WolvyPlayerListener {
         send("error", ["code": error.code.rawValue, "message": error.message, "reason": Self.null(error.reason)])
     }
     func onCaptionCue(_ text: String?) { send("captioncue", ["text": Self.null(text)]) }
+    func onScreenCaptureChange(_ captured: Bool) { send("screencapturechange", ["captured": captured]) }
 
     // MARK: - Maps for the standard codec (nil is NSNull)
 

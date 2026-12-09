@@ -11,6 +11,8 @@
 - iOS: the plugin now hears when its Flutter engine goes away, so its players are released and its download token provider is dropped.
 - `dispose()` while the native player is still being created no longer leaves the controller (and its video's token) reachable.
 - After a hot restart, the first new player releases the players of the Dart code before it.
+- `WolvyScreenCaptureChangeEvent` (iOS): the screen started or stopped being recorded, mirrored or captured.
+- `WolvyCaptionCueEvent` comes on iOS too; its doc said Android only.
 - A change of `WolvyPlayerView.showControls` applies to the view on screen; it was read only when the native view was made.
 - `WolvyVideo.fromEmbedUrl` throws only `FormatException`, as documented: a URL whose video id, account id or token the constructor refuses no longer throws `ArgumentError`.
 - `WolvyVideoInfo.playerColor` is a positive 0xAARRGGBB on Android too (it was negative there), as on iOS: ready for `Color(playerColor!)`.

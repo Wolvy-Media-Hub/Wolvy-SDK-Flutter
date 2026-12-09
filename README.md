@@ -55,7 +55,7 @@ await player.load(WolvyVideo(
 | `setQuality(height or null)`, `setCaptions(language or null)` | null = automatic / off |
 | `getState()`, `getQualities()`, `getCaptions()`, `getProgress()`, `getVideoInfo()` | |
 | `retry()` | after an error |
-| `events` | `WolvyReadyEvent`, `WolvyPlayEvent`, `WolvyPauseEvent`, `WolvyEndedEvent`, `WolvySeekedEvent`, `WolvyTimeUpdateEvent`, `WolvyProgressEvent`, `WolvyVolumeChangeEvent`, `WolvyRateChangeEvent`, `WolvyQualityChangeEvent`, `WolvyCaptionsChangeEvent`, `WolvyFullscreenChangeEvent`, `WolvyErrorEvent`, `WolvyCaptionCueEvent` |
+| `events` | `WolvyReadyEvent`, `WolvyPlayEvent`, `WolvyPauseEvent`, `WolvyEndedEvent`, `WolvySeekedEvent`, `WolvyTimeUpdateEvent`, `WolvyProgressEvent`, `WolvyVolumeChangeEvent`, `WolvyRateChangeEvent`, `WolvyQualityChangeEvent`, `WolvyCaptionsChangeEvent`, `WolvyFullscreenChangeEvent`, `WolvyErrorEvent`, `WolvyCaptionCueEvent`, `WolvyScreenCaptureChangeEvent` (iOS) |
 
 Errors are `WolvyError` with the web codes (`network_error`, `playback_error`, `device_not_supported`, `not_ready`, `invalid_argument`, `destroyed`, `failed`) and a `reason` (`app_not_allowed`, `viewer_token_required`, `hardware_drm_required`…).
 
@@ -125,7 +125,7 @@ await player.load(WolvyVideo(videoId: id, accountId: 42, viewerToken: anyToken))
 - **Android: hybrid composition.** `WolvyPlayerView` embeds the native player with hybrid composition, the only way a hardware-protected (Widevine L1) picture shows in Flutter: the default texture layer draws native views into a texture, and a protected picture there is black (tested on phones). Scrolling a page around the player costs a little more on older Android versions.
 - **iOS: a UIKit view.** The view takes every touch in its area for its own controls. FairPlay needs a real iPhone or iPad: the simulator shows the steps up to the licence only.
 - **The controller owns the player.** `WolvyPlayerView` only shows it, so playback goes on when Flutter rebuilds the view in another place (fullscreen, a new layout). On Android nothing plays until a view is on screen. Call `controller.dispose()` when you are done (it releases the native player).
-- **Screen capture.** Android: the whole window is protected from screenshots and recordings while a player view is on screen (FLAG_SECURE). iOS: iOS keeps the FairPlay picture out of screenshots, recordings and mirroring by itself (the picture is black there).
+- **Screen capture.** Android: the whole window is protected from screenshots and recordings while a player view is on screen (FLAG_SECURE). iOS: iOS keeps the FairPlay picture out of screenshots, recordings and mirroring by itself (the picture is black there); `WolvyScreenCaptureChangeEvent` says when a recording or mirroring starts or stops, if you want to do more (pause, cover).
 - **Quality.** Android follows Wolvy's licence server: hardware DRM gets every quality, software DRM 480p and below, and nothing at all when the account has App-Only on. iOS has hardware DRM on every device; `setQuality` sets a ceiling there (AVPlayer adapts below it).
 - **Fullscreen**: the player's button sends `WolvyFullscreenChangeEvent`; your app resizes the view (the example shows how).
 - **App protection.** Set it up once per app in the dashboard (Settings → Apps → Allowed apps → Protection):

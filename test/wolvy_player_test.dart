@@ -327,8 +327,12 @@ void main() {
       await fromNative('event', {'name': 'error', 'data': {'code': 'device_not_supported', 'message': 'needs L1', 'reason': 'hardware_drm_required'}});
       await fromNative('event', {'name': 'qualitychange', 'data': {'available': [480, 360], 'selected': 480, 'playing': 480}});
       await fromNative('event', {'name': 'unknown', 'data': {}});
+      await fromNative('event', {'name': 'screencapturechange', 'data': {'captured': true}});
+      await fromNative('event', {'name': 'captioncue', 'data': {'text': null}});
       await Future<void>.delayed(Duration.zero);
-      expect(got.length, 3);
+      expect(got.length, 5);
+      expect((got[3] as WolvyScreenCaptureChangeEvent).captured, isTrue);
+      expect((got[4] as WolvyCaptionCueEvent).text, isNull);
       expect((got[0] as WolvyProgressEvent).progress.percent, 90.0);
       final err = (got[1] as WolvyErrorEvent).error;
       expect(err.code, WolvyErrorCode.deviceNotSupported);
