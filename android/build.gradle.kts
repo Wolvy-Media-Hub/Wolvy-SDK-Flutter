@@ -79,5 +79,5 @@ dependencies {
 }
 
 dependencies {
-    implementation("net.wolvy:wolvy-player:1.0.0")
+    implementation("net.wolvy:wolvy-player:1.0.1")
 }

@@ -2,7 +2,7 @@
 
 - **The first stable release.** From here the public API follows semantic versioning: nothing breaks before 2.0.0.
 - Needs Flutter 3.50 or later, the version the plugin's Android and iOS builds are made and tested with.
-- **Offline downloads**, from the Wolvy Android SDK 1.0.0 and iOS SDK 1.0.0. `WolvyDownloads.instance`: `download(video, maxHeight: 720)`, `pause`, `resume`, `remove`, `removeAll`, `list`, `get`, `sync`, a `tokenProvider` for renewals, and `events` (`WolvyDownloadProgressEvent`, `WolvyDownloadStateEvent`, `WolvyDownloadFailedEvent`, `WolvyDownloadRemovedEvent`). A download is encrypted, plays only on that phone, and ends with its licence unless the SDK renews it online. The account turns offline on, the viewer token allows it (`allow_download`), and only proven apps download.
+- **Offline downloads**, from the Wolvy Android SDK 1.0.1 and iOS SDK 1.0.1. `WolvyDownloads.instance`: `download(video, maxHeight: 720)`, `pause`, `resume`, `remove`, `removeAll`, `list`, `get`, `sync`, a `tokenProvider` for renewals, and `events` (`WolvyDownloadProgressEvent`, `WolvyDownloadStateEvent`, `WolvyDownloadFailedEvent`, `WolvyDownloadRemovedEvent`). A download is encrypted, plays only on that phone, and ends with its licence unless the SDK renews it online. The account turns offline on, the viewer token allows it (`allow_download`), and only proven apps download.
 - `WolvyPlayerController.load(video, preferDownload: true)` plays the downloaded copy when there is one, online or not; `preferDownload: false` streams.
 - Android apps that download declare `net.wolvy.player.WolvyDownloadService` and its permissions (README). On iOS the plugin passes the background session's events to the SDK: nothing to add.
 - A player's token request for a video that `load()` has since replaced gets an error, never the new video's token.
@@ -18,11 +18,11 @@
 - `WolvyVideo.fromEmbedUrl` throws only `FormatException`, as documented: a URL whose video id, account id or token the constructor refuses no longer throws `ArgumentError`.
 - `WolvyVideoInfo.playerColor` is a positive 0xAARRGGBB on Android too (it was negative there), as on iOS: ready for `Color(playerColor!)`.
 - Android: `download_service_missing` is given only when `WolvyDownloadService` is not declared; other errors arrive as `failed` with their message.
-- iOS core copy: Wolvy-SDK-iOS 1.0.0 (`ios/wolvy_player/CORE_VERSION`).
+- iOS core copy: Wolvy-SDK-iOS 1.0.1 (`ios/wolvy_player/CORE_VERSION`).
 
 ## 0.3.0
 
-- **App protection**, from the Wolvy Android SDK 0.2.0 and iOS SDK 0.2.0. When the account sets up protection for the app (dashboard: Settings → Protection → Allowed apps → Protection), the app proves it is genuine before playback: on Android with the customer's own Google Play Integrity, on iOS with Apple's App Attest. A proven app signs its requests and plays like Wolvy Player. Without the setup, or when the proof fails, it plays as before, unless the account only allows proven apps. There's nothing to code.
+- **App protection**, from the Wolvy Android SDK 0.2.0 and iOS SDK 0.2.0. When the account sets up protection for the app (dashboard: Settings → Apps → Allowed apps → Protection), the app proves it is genuine before playback: on Android with the customer's own Google Play Integrity, on iOS with Apple's App Attest. A proven app signs its requests and plays like Wolvy Player. Without the setup, or when the proof fails, it plays as before, unless the account only allows proven apps. There's nothing to code.
 - `WolvyState.attested` (in `ready` and `getState()`). New error reasons: `attestation_required`, `device_compromised` (Android, `device_not_supported`), `app_not_genuine`, `attestation_failed`.
 - iOS core copy: Wolvy-SDK-iOS 0.2.0 (`ios/wolvy_player/CORE_VERSION`).
 
